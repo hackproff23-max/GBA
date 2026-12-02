@@ -1,0 +1,5 @@
+build/
+.gradle/
+local.properties
+app/src/main/cpp/libretro.h
+app/src/main/jniLibs/
