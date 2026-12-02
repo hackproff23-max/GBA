@@ -23,6 +23,8 @@ public class ShellView extends View {
 
     // tela azul neon (medidas da imagem do aparelho: 1672 x 941)
     static final float W = 1672f, H = 941f;
+    // área visível (sem as margens pretas da imagem) -> aparelho em tela cheia
+    static final float VX0 = 0f, VY0 = 28f, VW = 1672f, VH = 851f;
     static final String[] GENRES = {"Todos", "Aventura", "RPG", "Ação", "Esporte", "Plataforma", "Puzzle", "Corrida"};
     static final float CAP = 0.49f;   // altura das maiúsculas da PIXY em relação ao tamanho
     static final int BLUE = 0xFF1D79F6;
@@ -93,8 +95,8 @@ public class ShellView extends View {
     void moveGenre(int d) { genre = (genre + d + GENRES.length) % GENRES.length; refilter(null); }
     void openSel() { Game g = selected(); if (g != null && listener != null) listener.onOpen(g); }
 
-    float vx(float x) { return x / sx; }
-    float vy(float y) { return y / sy; }
+    float vx(float x) { return x / sx + VX0; }
+    float vy(float y) { return y / sy + VY0; }
 
     // ----- botões do aparelho (único controle do menu) -----
     String hotspot(float x, float y) {
@@ -398,9 +400,9 @@ public class ShellView extends View {
     @Override protected void onDraw(Canvas c) {
         cv = c;
         c.drawColor(Color.BLACK);
-        sx = getWidth() / W; sy = getHeight() / H;
+        sx = getWidth() / VW; sy = getHeight() / VH;
         su = Math.min(sx, sy); kx = su / sx; ky = su / sy;
-        c.save(); c.scale(sx, sy);
+        c.save(); c.scale(sx, sy); c.translate(-VX0, -VY0);
         r.set(0, 0, W, H);
         c.drawBitmap(bg, null, r, bmpPaint);
 
