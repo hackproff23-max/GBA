@@ -21,10 +21,15 @@ public class ShellView extends View {
         void onSetGenre(Game g, int genre);
     }
 
-    static final float W = 1651f, H = 953f;
-    static final String[] GENRES = {"Todos os Jogos", "Aventura", "RPG", "Ação", "Esporte", "Plataforma", "Puzzle", "Corrida"};
+    // tela azul neon (medidas da imagem do aparelho: 1672 x 941)
+    static final float W = 1672f, H = 941f;
+    static final String[] GENRES = {"Todos", "Aventura", "RPG", "Ação", "Esporte", "Plataforma", "Puzzle", "Corrida"};
     static final float CAP = 0.49f;   // altura das maiúsculas da PIXY em relação ao tamanho
-    static final int LAV = 0xFFB57BFF;
+    static final int BLUE = 0xFF1D79F6;
+    static final int BLUE_LIGHT = 0xFF4C9BFF;
+    static final int ICE = 0xFF9CC8FF;
+    static final int VIS = 4;         // jogos visíveis por vez
+    static final float CARD_L = 264f, CARD_R = 915.5f, CARD_H = 124f, CARD_T0 = 202f, PITCH = 148.5f;
 
     final List<Game> all = new ArrayList<>();
     final List<Game> shown = new ArrayList<>();
@@ -43,8 +48,7 @@ public class ShellView extends View {
     final Paint bmpPaint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
     final RectF r = new RectF();
     final Typeface pixy;
-    final Bitmap bg, gameN, gameS, genN, genS;
-    final Bitmap[] icons = new Bitmap[8];
+    final Bitmap bg, icPad;
     Canvas cv;
 
     Bitmap res(String name) {
@@ -58,8 +62,8 @@ public class ShellView extends View {
         super(c);
         setFocusable(true);
         pixy = Typeface.createFromAsset(c.getAssets(), "pixy.ttf");
-        bg = res("shell_bg"); gameN = res("spr_game_n"); gameS = res("spr_game_s"); genN = res("spr_gen_n"); genS = res("spr_gen_s");
-        for (int i = 0; i < 8; i++) icons[i] = res("ic_g" + i);
+        bg = res("shell_bg");
+        icPad = res("ic_gamepad");
     }
 
     public void setListener(Listener l) { listener = l; }
@@ -83,8 +87,8 @@ public class ShellView extends View {
 
     public Game selected() { return sel >= 0 && sel < shown.size() ? shown.get(sel) : null; }
 
-    void clampTop() { top = Math.max(0, Math.min(top, Math.max(0, shown.size() - 5))); }
-    void ensureVisible() { if (sel < top) top = sel; if (sel > top + 4) top = sel - 4; clampTop(); }
+    void clampTop() { top = Math.max(0, Math.min(top, Math.max(0, shown.size() - VIS))); }
+    void ensureVisible() { if (sel < top) top = sel; if (sel > top + VIS - 1) top = sel - (VIS - 1); clampTop(); }
     void moveSel(int d) { if (shown.isEmpty()) return; sel = Math.max(0, Math.min(shown.size() - 1, sel + d)); ensureVisible(); invalidate(); }
     void moveGenre(int d) { genre = (genre + d + GENRES.length) % GENRES.length; refilter(null); }
     void openSel() { Game g = selected(); if (g != null && listener != null) listener.onOpen(g); }
@@ -94,16 +98,20 @@ public class ShellView extends View {
 
     // ----- botões do aparelho (único controle do menu) -----
     String hotspot(float x, float y) {
-        if (x >= 135 && x <= 217 && y >= 285 && y <= 360) return "up";
-        if (x >= 135 && x <= 217 && y >= 426 && y <= 500) return "down";
-        if (x >= 66 && x <= 142 && y >= 355 && y <= 432) return "left";
-        if (x >= 210 && x <= 288 && y >= 355 && y <= 432) return "right";
-        if (Math.hypot(x - 1548, y - 368) < 62) return "a";
-        if (Math.hypot(x - 1415, y - 425) < 62) return "b";
-        if (x >= 108 && x <= 296 && y >= 566 && y <= 638) return "start";
-        if (x >= 108 && x <= 296 && y >= 660 && y <= 732) return "select";
-        if (y >= 175 && y <= 232 && x >= 865 && x <= 1305) return x < 1085 ? "l" : "r";
-        if (x >= 1062 && x <= 1318 && y >= 816 && y <= 878) return "opt";
+        if (x >= 90 && x <= 170 && y >= 278 && y <= 346) return "up";
+        if (x >= 90 && x <= 170 && y >= 414 && y <= 484) return "down";
+        if (x >= 28 && x <= 100 && y >= 342 && y <= 420) return "left";
+        if (x >= 160 && x <= 234 && y >= 342 && y <= 420) return "right";
+        if (Math.hypot(x - 1549, y - 296) < 48) return "x";
+        if (Math.hypot(x - 1483, y - 363) < 48) return "y";
+        if (Math.hypot(x - 1611, y - 363) < 48) return "a";
+        if (Math.hypot(x - 1549, y - 433) < 48) return "b";
+        if (Math.hypot(x - 82, y - 588) < 48) return "select";
+        if (Math.hypot(x - 180, y - 588) < 48) return "start";
+        if (x >= 40 && x <= 236 && y >= 36 && y <= 150) return "l";
+        if (x >= 1436 && x <= 1632 && y >= 36 && y <= 150) return "r";
+        if (y >= 93 && y <= 172 && x >= 1072 && x <= 1150) return "gl";
+        if (y >= 93 && y <= 172 && x >= 1335 && x <= 1414) return "gr";
         return "";
     }
 
@@ -112,14 +120,14 @@ public class ShellView extends View {
         if (m == 1) items = OPTS;
         else if (m == 2) { items = GPICK; Game g = selected(); osel = g != null ? g.genre : 0; ensureO(); }
     }
-    void ensureO() { if (osel < otop) otop = osel; if (osel > otop + 4) otop = osel - 4; otop = Math.max(0, Math.min(otop, Math.max(0, items.length - 5))); }
+    void ensureO() { if (osel < otop) otop = osel; if (osel > otop + VIS - 1) otop = osel - (VIS - 1); otop = Math.max(0, Math.min(otop, Math.max(0, items.length - VIS))); }
 
     void press(String h) {
         if (mode != 0) {
             switch (h) {
                 case "up": if (mode != 3) { osel = Math.max(0, osel - 1); ensureO(); } break;
                 case "down": if (mode != 3) { osel = Math.min(items.length - 1, osel + 1); ensureO(); } break;
-                case "a": case "start": case "opt": {
+                case "a": case "start": {
                     if (mode == 1) {
                         if (osel == 0) { mode = 0; if (listener != null) listener.onRescan(); }
                         else if (osel == 1) { if (selected() != null) openMode(2); }
@@ -131,7 +139,7 @@ public class ShellView extends View {
                     } else mode = 0;
                     break;
                 }
-                case "b": case "select": if (mode == 2) openMode(1); else mode = 0; break;
+                case "b": case "select": case "x": case "y": if (mode == 2) openMode(1); else mode = 0; break;
             }
             invalidate();
             return;
@@ -139,12 +147,12 @@ public class ShellView extends View {
         switch (h) {
             case "up": moveSel(-1); break;
             case "down": moveSel(1); break;
-            case "left": case "l": moveGenre(-1); break;
-            case "right": case "r": moveGenre(1); break;
+            case "left": case "l": case "gl": moveGenre(-1); break;
+            case "right": case "r": case "gr": moveGenre(1); break;
             case "a": openSel(); break;
             case "b": if (genre != 0) { genre = 0; refilter(null); } break;
-            case "start": case "opt": openMode(1); invalidate(); break;
-            case "select": if (selected() != null) { openMode(2); invalidate(); } break;
+            case "start": case "x": openMode(1); invalidate(); break;
+            case "select": case "y": if (selected() != null) { openMode(2); invalidate(); } break;
         }
     }
 
@@ -156,15 +164,20 @@ public class ShellView extends View {
             case KeyEvent.KEYCODE_DPAD_RIGHT: case KeyEvent.KEYCODE_BUTTON_R1: press("r"); return true;
             case KeyEvent.KEYCODE_DPAD_CENTER: case KeyEvent.KEYCODE_BUTTON_A: case KeyEvent.KEYCODE_ENTER: press("a"); return true;
             case KeyEvent.KEYCODE_BUTTON_B: press("b"); return true;
+            case KeyEvent.KEYCODE_BUTTON_X: press("x"); return true;
+            case KeyEvent.KEYCODE_BUTTON_Y: press("y"); return true;
             case KeyEvent.KEYCODE_BUTTON_SELECT: press("select"); return true;
             case KeyEvent.KEYCODE_BUTTON_START: case KeyEvent.KEYCODE_MENU: press("start"); return true;
         }
         return false;
     }
 
-    boolean repeatable(String h) { return h.equals("up") || h.equals("down") || h.equals("left") || h.equals("right") || h.equals("l") || h.equals("r"); }
+    boolean repeatable(String h) {
+        return h.equals("up") || h.equals("down") || h.equals("left") || h.equals("right")
+                || h.equals("l") || h.equals("r") || h.equals("gl") || h.equals("gr");
+    }
 
-    // só os botões do aparelho respondem ao toque; listas e gêneros não
+    // só os botões do aparelho (e as setas do gênero) respondem ao toque; a lista não
     @Override public boolean onTouchEvent(MotionEvent e) {
         int a = e.getActionMasked();
         if (a == MotionEvent.ACTION_DOWN) {
@@ -202,7 +215,7 @@ public class ShellView extends View {
                         o.inJustDecodeBounds = true;
                         BitmapFactory.decodeFile(f.getPath(), o);
                         int s = 1;
-                        while (o.outWidth / (s * 2) >= 256) s *= 2;
+                        while (o.outWidth / (s * 2) >= 512) s *= 2;
                         o = new BitmapFactory.Options();
                         o.inSampleSize = s;
                         g.cover = BitmapFactory.decodeFile(f.getPath(), o);
@@ -244,10 +257,13 @@ public class ShellView extends View {
         return w;
     }
 
-    void px(String s, float x, float y, float size, int color, boolean center) { px(s, x, y, size, color, center, false); }
+    /** tamanho em que o texto (maiúsculo) ocupa exatamente a largura pedida */
+    float fit(String s, float targetW, float base) {
+        float w = pxWidth(s.toUpperCase(Locale.ROOT), base);
+        return w <= 0 ? base : base * targetW / w;
+    }
 
-    /** x = início (LEFT) ou centro (CENTER); y = linha de base. Não distorce com a tela esticada. */
-    void px(String s, float x, float y, float size, int color, boolean center, boolean grad) {
+    void px(String s, float x, float y, float size, int color, boolean center) {
         s = s.toUpperCase(Locale.ROOT);
         float w = pxWidth(s, size);
         float cx = center ? -w / 2 : 0;
@@ -256,7 +272,6 @@ public class ShellView extends View {
         cv.scale(kx, ky);
         p.setStyle(Paint.Style.FILL); p.setColor(color); p.setTextAlign(Paint.Align.LEFT);
         p.setTypeface(pixy); p.setTextSize(size);
-        if (grad) p.setShader(new LinearGradient(0, -size * CAP, 0, 0, 0xFFFFFFFF, 0xFFA97BFF, Shader.TileMode.CLAMP));
         float sw = Math.max(2f, size * 0.075f), m = size * 0.16f, gap = size * 0.07f, capTop = -size * CAP;
         for (int i = 0; i < s.length(); i++) {
             char ch = s.charAt(i);
@@ -279,7 +294,6 @@ public class ShellView extends View {
             }
             cx += adv;
         }
-        p.setShader(null);
         cv.restore();
     }
 
@@ -317,8 +331,68 @@ public class ShellView extends View {
 
     void overlayRound(float l, float t, float rr, float b, float rad) {
         r.set(l, t, rr, b);
-        p.setStyle(Paint.Style.FILL); p.setColor(0x77C9A6FF);
+        p.setStyle(Paint.Style.FILL); p.setColor(0x663C8CFF);
         cv.drawRoundRect(r, rad, rad, p);
+    }
+
+    // ---------- peças da tela neon ----------
+    /** caixa preta com borda azul; selecionada = borda branca com brilho azul */
+    void box(float l, float t, float rr, float b, float rad, boolean selected) {
+        r.set(l, t, rr, b);
+        p.setShader(null);
+        p.setStyle(Paint.Style.FILL); p.setColor(0xFF010204);
+        cv.drawRoundRect(r, rad, rad, p);
+        p.setStyle(Paint.Style.STROKE);
+        if (selected) {
+            int[] ws = {24, 17, 12, 8};
+            int[] al = {0x10, 0x1C, 0x30, 0x55};
+            for (int i = 0; i < ws.length; i++) {
+                p.setStrokeWidth(ws[i]); p.setColor((al[i] << 24) | 0x2D7BFF);
+                cv.drawRoundRect(r, rad, rad, p);
+            }
+            p.setStrokeWidth(4f); p.setColor(0xFFFFFFFF);
+            cv.drawRoundRect(r, rad, rad, p);
+            r.inset(5f, 5f);
+            p.setStrokeWidth(2f); p.setColor(0xFF2D7BFF);
+            cv.drawRoundRect(r, rad - 5f, rad - 5f, p);
+        } else {
+            p.setStrokeWidth(4f); p.setColor(BLUE);
+            cv.drawRoundRect(r, rad, rad, p);
+        }
+        p.setStyle(Paint.Style.FILL);
+    }
+
+    void arrow(float cx, float cy, boolean left, boolean lit) {
+        Path t = new Path();
+        float d = left ? -1f : 1f;
+        t.moveTo(cx - d * 11f, cy - 15f); t.lineTo(cx + d * 11f, cy); t.lineTo(cx - d * 11f, cy + 15f); t.close();
+        p.setStyle(Paint.Style.FILL); p.setColor(lit ? 0xFFFFFFFF : BLUE_LIGHT);
+        cv.drawPath(t, p);
+    }
+
+    /** capa (ou placeholder) preenchendo o retângulo, com cantos arredondados */
+    void drawCover(Game g, float l, float t, float rr, float b, float rad) {
+        r.set(l, t, rr, b);
+        Path clip = new Path();
+        clip.addRoundRect(r, rad, rad, Path.Direction.CW);
+        cv.save();
+        cv.clipPath(clip);
+        Bitmap cb = coverOf(g);
+        if (cb != null) {
+            float k = Math.max(r.width() / cb.getWidth(), r.height() / cb.getHeight());
+            float w = r.width() / k, h = r.height() / k;
+            Rect src = new Rect((int) ((cb.getWidth() - w) / 2), (int) ((cb.getHeight() - h) / 2), (int) ((cb.getWidth() + w) / 2), (int) ((cb.getHeight() + h) / 2));
+            cv.drawBitmap(cb, src, r, bmpPaint);
+            cv.restore();
+        } else {
+            p.setStyle(Paint.Style.FILL);
+            p.setShader(new LinearGradient(l, t, rr, b, 0xFF1B4FBF, 0xFF06173D, Shader.TileMode.CLAMP));
+            cv.drawRect(r, p); p.setShader(null);
+            cv.restore();
+            String ini = g.title.length() >= 2 ? g.title.substring(0, 2) : g.title;
+            float size = Math.min(44f, (b - t) * 0.4f);
+            px(ini, (l + rr) / 2, (t + b) / 2 + capOff(size), size, Color.WHITE, true);
+        }
     }
 
     @Override protected void onDraw(Canvas c) {
@@ -330,135 +404,107 @@ public class ShellView extends View {
         r.set(0, 0, W, H);
         c.drawBitmap(bg, null, r, bmpPaint);
 
-        // títulos
-        p.setShadowLayer(14, 0, 0, 0xFF7B2FFF);
-        px("JOGOS", 570, 143, 54, Color.WHITE, true, true);
-        px("GÊNEROS", 1112, 143, 54, Color.WHITE, true, true);
-        p.clearShadowLayer();
+        // linha fina azul no topo da tela
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.5f); p.setColor(0xAA1D79F6);
+        c.drawLine(264, 90.5f, 1418, 90.5f, p);
+
+        // cabeçalho: JOGOS
+        box(258.5f, 95.5f, 600.5f, 173.5f, 24, false);
+        c.drawBitmap(icPad, 285, 111, bmpPaint);
+        float ts = fit("JOGOS", 180, 60);
+        px("JOGOS", 480, 134.5f + capOff(ts), ts, Color.WHITE, true);
 
         // dica L / R
-        {
-            float size = 22, base = 203 + capOff(size), gap = 9, kw = 36, kh = 30;
-            float w1 = pxWidth("APERTE", size), w2 = pxWidth("OU", size), w3 = pxWidth("PARA MUDAR", size);
-            float total = w1 + gap + kw + gap + w2 + gap + kw + gap + w3;
-            float x = 1085 - total / 2;
-            px("APERTE", x, base, size, Color.WHITE, false); x += w1 + gap;
-            p.setStyle(Paint.Style.FILL); p.setColor(Color.WHITE); r.set(x, 188, x + kw, 188 + kh); c.drawRoundRect(r, 8, 8, p);
-            px("L", x + kw / 2, base, size, Color.BLACK, true); x += kw + gap;
-            px("OU", x, base, size, Color.WHITE, false); x += w2 + gap;
-            p.setStyle(Paint.Style.FILL); p.setColor(Color.WHITE); r.set(x, 188, x + kw, 188 + kh); c.drawRoundRect(r, 8, 8, p);
-            px("R", x + kw / 2, base, size, Color.BLACK, true); x += kw + gap;
-            px("PARA MUDAR", x, base, size, Color.WHITE, false);
-        }
+        float hs = fit("APERTE L OU R", 157, 22);
+        px("APERTE L OU R", 977, 124 + capOff(hs), hs, 0xFFD0D6E4, true);
+        px("PARA MUDAR", 977, 150 + capOff(hs), hs, 0xFFD0D6E4, true);
 
-        // jogos
+        // cabeçalho: seletor de gênero
+        box(1070.5f, 93.5f, 1414.5f, 171.5f, 24, false);
+        arrow(1105, 133, true, pressed.equals("gl") || pressed.equals("l"));
+        arrow(1380, 133, false, pressed.equals("gr") || pressed.equals("r"));
+        String gname = GENRES[genre];
+        float gs = fit("GÊNERO", 150, 60);
+        float gw = pxWidth(gname.toUpperCase(Locale.ROOT), gs);
+        if (gw > 215) gs = gs * 215 / gw;
+        px(gname, 1242, 134 + capOff(gs), gs, Color.WHITE, true);
+
+        // lista de jogos
         if (shown.isEmpty()) {
             px("NENHUMA ROM", 590, 340, 36, Color.WHITE, true);
-            px("COLOQUE SEUS .GBA EM", 590, 410, 24, LAV, true);
+            px("COLOQUE SEUS .GBA EM", 590, 410, 24, ICE, true);
             px("GBA/ROMS", 590, 455, 34, Color.WHITE, true);
         }
-        for (int i = 0; i < 5 && top + i < shown.size(); i++) {
+        for (int i = 0; i < VIS && top + i < shown.size(); i++) {
             Game g = shown.get(top + i);
             boolean s = top + i == sel;
-            float y0 = 190 + i * 122;
-            c.drawBitmap(s ? gameS : gameN, 372 - 16, y0 - 16, bmpPaint);
-            r.set(381, y0 + 8, 493, y0 + 104);
-            Bitmap cvb = coverOf(g);
-            if (cvb != null) {
-                float sx = r.width() / cvb.getWidth(), sy = r.height() / cvb.getHeight(), k = Math.max(sx, sy);
-                float w = r.width() / k, h = r.height() / k;
-                Rect srcR = new Rect((int) ((cvb.getWidth() - w) / 2), (int) ((cvb.getHeight() - h) / 2), (int) ((cvb.getWidth() + w) / 2), (int) ((cvb.getHeight() + h) / 2));
-                c.drawBitmap(cvb, srcR, r, bmpPaint);
-            } else {
-                p.setStyle(Paint.Style.FILL);
-                p.setShader(new LinearGradient(r.left, r.top, r.right, r.bottom, 0xFF4A1BA8, 0xFF1A0B3D, Shader.TileMode.CLAMP));
-                c.drawRoundRect(r, 8, 8, p); p.setShader(null);
-                String ini = g.title.length() >= 2 ? g.title.substring(0, 2) : g.title;
-                px(ini, r.centerX(), r.centerY() + capOff(44), 44, Color.WHITE, true);
-            }
+            float t = CARD_T0 + i * PITCH;
+            box(CARD_L, t, CARD_R, t + CARD_H, 24, s);
+            drawCover(g, CARD_L + 6, t + 5, CARD_L + 136, t + CARD_H - 5, 15);
             float size = 34;
-            List<String> ln = wrapPx(g.title, size, 275);
-            float cy = y0 + 56;
-            if (ln.size() == 1) px(ln.get(0), 515, cy + capOff(size), size, Color.WHITE, false);
-            else { px(ln.get(0), 515, cy - 22 + capOff(size), size, Color.WHITE, false); px(ln.get(1), 515, cy + 22 + capOff(size), size, Color.WHITE, false); }
-            if (s) {
-                p.setStyle(Paint.Style.FILL); p.setColor(0xFFA070FF);
-                Path t = new Path(); t.moveTo(332, y0 + 28); t.lineTo(358, y0 + 56); t.lineTo(332, y0 + 84); t.close(); c.drawPath(t, p);
+            List<String> ln = wrapPx(g.title, size, CARD_R - 432 - 26);
+            float cy = t + CARD_H / 2;
+            if (ln.size() == 1) px(ln.get(0), 432, cy + capOff(size), size, Color.WHITE, false);
+            else { px(ln.get(0), 432, cy - 24 + capOff(size), size, Color.WHITE, false); px(ln.get(1), 432, cy + 24 + capOff(size), size, Color.WHITE, false); }
+        }
+
+        // painel da direita: detalhes do jogo selecionado
+        box(955.5f, 185.5f, 1414.5f, 798f, 26, false);
+        Game cur0 = selected();
+        if (cur0 != null) {
+            Bitmap cb = coverOf(cur0);
+            float maxW = 340, maxH = 340, cw = 300, ch = 300;
+            if (cb != null) {
+                float k = Math.min(maxW / cb.getWidth(), maxH / cb.getHeight());
+                cw = cb.getWidth() * k; ch = cb.getHeight() * k;
             }
+            float cl = 1185 - cw / 2, ct = 225 + (maxH - ch) / 2;
+            drawCover(cur0, cl, ct, cl + cw, ct + ch, 14);
+            r.set(cl, ct, cl + cw, ct + ch);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3f); p.setColor(BLUE);
+            c.drawRoundRect(r, 14, 14, p);
+            p.setStyle(Paint.Style.FILL);
+            List<String> tl = wrapPx(cur0.title, 36, 400);
+            for (int i = 0; i < tl.size(); i++) px(tl.get(i), 1185, 625 + i * 52 + capOff(36), 36, Color.WHITE, true);
+            px(GPICK[Math.max(0, Math.min(GPICK.length - 1, cur0.genre))], 1185, 735 + capOff(26), 26, ICE, true);
         }
 
-        // gêneros
-        for (int i = 0; i < GENRES.length; i++) {
-            boolean s = i == genre;
-            float y0 = 258 + i * 62.5f;
-            c.drawBitmap(s ? genS : genN, 857 - 16, y0 - 16, bmpPaint);
-            c.save(); c.translate(914, y0 + 29); c.scale(kx, ky);
-            c.drawBitmap(icons[i], -30, -26, bmpPaint);
-            c.restore();
-            float size = 30;
-            px(GENRES[i], 968, y0 + 29 + capOff(size), size, Color.WHITE, false);
-        }
-
-        // menus desenhados dentro do aparelho (opções / gênero / pasta)
+        // menus desenhados na coluna da esquerda (opções / gênero / pasta)
         if (mode != 0) {
-            p.setStyle(Paint.Style.FILL); p.setColor(0xFF020105);
-            r.set(330, 184, 809, 777); c.drawRect(r, p);
+            p.setStyle(Paint.Style.FILL); p.setColor(0xFF000000);
+            r.set(250, 188, 930, 790); c.drawRect(r, p);
             if (mode == 3) {
-                px("PASTA DAS ROMS", 570, 260, 34, LAV, true);
-                List<String> ln = wrapPath(romsPath + "/roms", 26);
-                for (int i = 0; i < ln.size() && i < 6; i++) px(ln.get(i), 570, 340 + i * 52, 26, Color.WHITE, true);
-                px("A OU B VOLTA", 570, 730, 24, LAV, true);
+                px("PASTA DAS ROMS", 590, 280, 34, ICE, true);
+                List<String> ln = wrapPath(romsPath + "/roms", 30);
+                for (int i = 0; i < ln.size() && i < 6; i++) px(ln.get(i), 590, 360 + i * 52, 26, Color.WHITE, true);
+                px("A OU B VOLTA", 590, 730, 24, ICE, true);
             } else {
                 Game cur = selected();
-                for (int i = 0; i < 5 && otop + i < items.length; i++) {
+                for (int i = 0; i < VIS && otop + i < items.length; i++) {
                     boolean s = otop + i == osel;
-                    float y0 = 190 + i * 122;
-                    c.drawBitmap(s ? gameS : gameN, 372 - 16, y0 - 16, bmpPaint);
-                    String t = items[otop + i];
-                    if (mode == 2 && cur != null && cur.genre == otop + i) t += " (ATUAL)";
-                    px(t, 590, y0 + 56 + capOff(36), 36, Color.WHITE, true);
-                    if (s) {
-                        p.setStyle(Paint.Style.FILL); p.setColor(0xFFA070FF);
-                        Path tr = new Path(); tr.moveTo(332, y0 + 28); tr.lineTo(358, y0 + 56); tr.lineTo(332, y0 + 84); tr.close(); c.drawPath(tr, p);
-                    }
+                    float t = CARD_T0 + i * PITCH;
+                    box(CARD_L, t, CARD_R, t + CARD_H, 24, s);
+                    String tx = items[otop + i];
+                    if (mode == 2 && cur != null && cur.genre == otop + i) tx += " (ATUAL)";
+                    px(tx, (CARD_L + CARD_R) / 2, t + CARD_H / 2 + capOff(36), 36, Color.WHITE, true);
                 }
             }
         }
 
-        // START / SELECT (levemente inclinados como no aparelho)
-        for (int k = 0; k < 2; k++) {
-            float cx = k == 0 ? 172 : 168, cy = k == 0 ? 603 : 696;
-            c.save(); c.rotate(-8, cx, cy);
-            px(k == 0 ? "START" : "SELECT", cx, cy + capOff(26), 26, 0xFFB9B6D6, true);
-            c.restore();
-        }
-        // A / B
-        px("A", 1548, 368 + capOff(76), 76, 0xFFB9B6D6, true);
-        px("B", 1415, 425 + capOff(76), 76, 0xFFB9B6D6, true);
-        // POWER
-        px("POWER", 1460, 168 + capOff(28), 28, 0xFF8A8A8E, false);
-        // START : OPÇÕES
-        {
-            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.5f); p.setColor(0xFFB57BFF);
-            r.set(1085, 833, 1167, 862); c.drawRoundRect(r, 14, 14, p);
-            px("START", 1126, 847.5f + capOff(20), 20, Color.WHITE, true);
-            px(":", 1186, 847.5f + capOff(26), 26, Color.WHITE, false);
-            px("OPÇÕES", 1210, 847.5f + capOff(26), 26, Color.WHITE, false);
-        }
-
         // feedback visual dos botões
         switch (pressed) {
-            case "up": overlayRound(135, 285, 217, 360, 18); break;
-            case "down": overlayRound(135, 426, 217, 500, 18); break;
-            case "left": overlayRound(66, 355, 142, 432, 18); break;
-            case "right": overlayRound(210, 355, 288, 432, 18); break;
-            case "a": p.setStyle(Paint.Style.FILL); p.setColor(0x77C9A6FF); c.drawCircle(1548, 368, 54, p); break;
-            case "b": p.setStyle(Paint.Style.FILL); p.setColor(0x77C9A6FF); c.drawCircle(1415, 425, 54, p); break;
-            case "start": overlayRound(112, 572, 290, 632, 30); break;
-            case "select": overlayRound(112, 665, 290, 725, 30); break;
-            case "l": overlayRound(865, 176, 1085, 232, 28); break;
-            case "r": overlayRound(1085, 176, 1305, 232, 28); break;
-            case "opt": overlayRound(1065, 820, 1315, 874, 27); break;
+            case "up": overlayRound(92, 280, 168, 346, 18); break;
+            case "down": overlayRound(92, 416, 168, 482, 18); break;
+            case "left": overlayRound(30, 344, 100, 418, 18); break;
+            case "right": overlayRound(160, 344, 232, 418, 18); break;
+            case "x": p.setStyle(Paint.Style.FILL); p.setColor(0x663C8CFF); c.drawCircle(1549, 296, 40, p); break;
+            case "y": p.setStyle(Paint.Style.FILL); p.setColor(0x663C8CFF); c.drawCircle(1483, 363, 40, p); break;
+            case "a": p.setStyle(Paint.Style.FILL); p.setColor(0x663C8CFF); c.drawCircle(1611, 363, 40, p); break;
+            case "b": p.setStyle(Paint.Style.FILL); p.setColor(0x663C8CFF); c.drawCircle(1549, 433, 40, p); break;
+            case "start": p.setStyle(Paint.Style.FILL); p.setColor(0x663C8CFF); c.drawCircle(180, 588, 30, p); break;
+            case "select": p.setStyle(Paint.Style.FILL); p.setColor(0x663C8CFF); c.drawCircle(82, 588, 30, p); break;
+            case "l": overlayRound(62, 44, 222, 140, 30); break;
+            case "r": overlayRound(1450, 44, 1610, 140, 30); break;
         }
         c.restore();
     }
