@@ -39,12 +39,14 @@ public class EmuActivity extends Activity implements SurfaceHolder.Callback {
     final Paint fp = new Paint(Paint.FILTER_BITMAP_FLAG);
     final Matrix m = new Matrix();
     final RectF screen = new RectF();
+    Typeface pixy;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (Build.VERSION.SDK_INT >= 28)
             getWindow().getAttributes().layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        pixy = Typeface.createFromAsset(getAssets(), "pixy.ttf");
         romPath = getIntent().getStringExtra("rom");
         File rf = new File(romPath);
         String n = rf.getName();
@@ -180,7 +182,7 @@ public class EmuActivity extends Activity implements SurfaceHolder.Callback {
     RectF menuBtn() { float w = sw * 0.08f; return new RectF(sw / 2f - w / 2, sh * 0.01f, sw / 2f + w / 2, sh * 0.09f); }
 
     void drawControls(Canvas c) {
-        int purple = 0xFF7B2FFF;
+        p.setTypeface(pixy);
         p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(4); p.setColor(0x887B2FFF);
         float x = dpx(), y = dpy(), r = dpr();
         c.drawCircle(x, y, r, p);
@@ -192,27 +194,27 @@ public class EmuActivity extends Activity implements SurfaceHolder.Callback {
             boolean on = (touchMask & (1 << (i == 0 ? A : B))) != 0;
             p.setStyle(Paint.Style.FILL); p.setColor(on ? 0xAA7B2FFF : 0x447B2FFF); c.drawCircle(a[0], a[1], a[2], p);
             p.setStyle(Paint.Style.STROKE); p.setColor(0xAA7B2FFF); c.drawCircle(a[0], a[1], a[2], p);
-            p.setStyle(Paint.Style.FILL); p.setColor(0xCCFFFFFF); p.setTextAlign(Paint.Align.CENTER); p.setTextSize(a[2] * 0.9f);
-            c.drawText(i == 0 ? "A" : "B", a[0], a[1] + a[2] * 0.32f, p);
+            p.setStyle(Paint.Style.FILL); p.setColor(0xCCFFFFFF); p.setTextAlign(Paint.Align.CENTER); p.setTextSize(a[2] * 1.1f);
+            c.drawText(i == 0 ? "A" : "B", a[0], a[1] + a[2] * 1.1f * 0.245f, p);
         }
         String[] lbl = {"L", "R"};
         for (int i = 0; i < 2; i++) {
             RectF q = lr(i);
             p.setStyle(Paint.Style.FILL); p.setColor(0x447B2FFF); c.drawRoundRect(q, 20, 20, p);
-            p.setColor(0xCCFFFFFF); p.setTextAlign(Paint.Align.CENTER); p.setTextSize(q.height() * 0.55f);
-            c.drawText(lbl[i], q.centerX(), q.centerY() + q.height() * 0.2f, p);
+            p.setColor(0xCCFFFFFF); p.setTextAlign(Paint.Align.CENTER); p.setTextSize(q.height() * 0.6f);
+            c.drawText(lbl[i], q.centerX(), q.centerY() + q.height() * 0.6f * 0.245f, p);
         }
         String[] sl = {"SELECT", "START"};
         for (int i = 0; i < 2; i++) {
             RectF q = ss(i);
             p.setStyle(Paint.Style.FILL); p.setColor(0x447B2FFF); c.drawRoundRect(q, 20, 20, p);
-            p.setColor(0xCCFFFFFF); p.setTextAlign(Paint.Align.CENTER); p.setTextSize(q.height() * 0.32f);
-            c.drawText(sl[i], q.centerX(), q.centerY() + q.height() * 0.12f, p);
+            p.setColor(0xCCFFFFFF); p.setTextAlign(Paint.Align.CENTER); p.setTextSize(q.height() * 0.36f);
+            c.drawText(sl[i], q.centerX(), q.centerY() + q.height() * 0.36f * 0.245f, p);
         }
         RectF q = menuBtn();
         p.setStyle(Paint.Style.FILL); p.setColor(0x447B2FFF); c.drawRoundRect(q, 20, 20, p);
-        p.setColor(0xCCFFFFFF); p.setTextAlign(Paint.Align.CENTER); p.setTextSize(q.height() * 0.6f);
-        c.drawText("☰", q.centerX(), q.centerY() + q.height() * 0.2f, p);
+        p.setColor(0xCCFFFFFF);
+        for (int k = -1; k <= 1; k++) c.drawRect(q.centerX() - q.width() * 0.25f, q.centerY() + k * q.height() * 0.22f - 3, q.centerX() + q.width() * 0.25f, q.centerY() + k * q.height() * 0.22f + 3, p);
     }
 
     boolean touch(MotionEvent e) {
