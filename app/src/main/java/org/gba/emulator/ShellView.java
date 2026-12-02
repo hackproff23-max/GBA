@@ -24,7 +24,7 @@ public class ShellView extends View {
     // tela azul neon (medidas da imagem do aparelho: 1672 x 941)
     static final float W = 1672f, H = 941f;
     // área visível (sem as margens pretas da imagem) -> aparelho em tela cheia
-    static final float VX0 = 0f, VY0 = 28f, VW = 1672f, VH = 851f;
+    static final float VX0 = 0f, VY0 = 31f, VW = 1672f, VH = 846f;
     static final String[] GENRES = {"Todos", "Aventura", "RPG", "Ação", "Esporte", "Plataforma", "Puzzle", "Corrida"};
     static final float CAP = 0.49f;   // altura das maiúsculas da PIXY em relação ao tamanho
     static final int BLUE = 0xFF1D79F6;
