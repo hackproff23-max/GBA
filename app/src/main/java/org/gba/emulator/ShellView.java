@@ -3,7 +3,6 @@ package org.gba.emulator;
 import android.content.Context;
 import android.graphics.*;
 import android.os.Handler;
-import android.view.GestureDetector;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
@@ -18,8 +17,8 @@ public class ShellView extends View {
     }
     public interface Listener {
         void onOpen(Game g);
-        void onOptions();
-        void onLongGame(Game g);
+        void onRescan();
+        void onSetGenre(Game g, int genre);
     }
 
     static final float W = 1651f, H = 953f;
@@ -32,13 +31,17 @@ public class ShellView extends View {
     Listener listener;
     File coversDir;
     int sel = 0, top = 0, genre = 0;
-    float scrollAcc = 0, sc = 1, ox = 0, oy = 0;
-    String pressed = "";
+    float sx = 1, sy = 1, su = 1, kx = 1, ky = 1;
+    String pressed = "", romsPath = "";
+    int mode = 0, osel = 0, otop = 0;   // 0 lista, 1 opções, 2 escolher gênero, 3 pasta
+    String[] items = new String[0];
+    static final String[] OPTS = {"Atualizar lista", "Definir gênero", "Pasta das ROMs", "Voltar"};
+    static final String[] GPICK = {"Sem gênero", "Aventura", "RPG", "Ação", "Esporte", "Plataforma", "Puzzle", "Corrida"};
+    Runnable repeat;
     final Handler handler = new Handler();
     final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint bmpPaint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
     final RectF r = new RectF();
-    final GestureDetector gd;
     final Typeface pixy;
     final Bitmap bg, gameN, gameS, genN, genS;
     final Bitmap[] icons = new Bitmap[8];
@@ -57,27 +60,11 @@ public class ShellView extends View {
         pixy = Typeface.createFromAsset(c.getAssets(), "pixy.ttf");
         bg = res("shell_bg"); gameN = res("spr_game_n"); gameS = res("spr_game_s"); genN = res("spr_gen_n"); genS = res("spr_gen_s");
         for (int i = 0; i < 8; i++) icons[i] = res("ic_g" + i);
-        gd = new GestureDetector(c, new GestureDetector.SimpleOnGestureListener() {
-            @Override public boolean onDown(MotionEvent e) { return true; }
-            @Override public boolean onSingleTapUp(MotionEvent e) { tap(vx(e.getX()), vy(e.getY())); return true; }
-            @Override public void onLongPress(MotionEvent e) {
-                int i = gameRowAt(vx(e.getX()), vy(e.getY()));
-                if (i >= 0 && listener != null) { sel = i; invalidate(); listener.onLongGame(shown.get(i)); }
-            }
-            @Override public boolean onScroll(MotionEvent a, MotionEvent b, float dx, float dy) {
-                if (a == null || vx(a.getX()) > 820) return false;
-                scrollAcc += dy / sc;
-                while (scrollAcc > 60) { scrollAcc -= 60; top++; }
-                while (scrollAcc < -60) { scrollAcc += 60; top--; }
-                clampTop();
-                invalidate();
-                return true;
-            }
-        });
     }
 
     public void setListener(Listener l) { listener = l; }
     public void setCoversDir(File d) { coversDir = d; }
+    public void setRomsPath(String t) { romsPath = t; }
 
     public void setGames(List<Game> g) {
         Game keep = selected();
@@ -101,21 +88,11 @@ public class ShellView extends View {
     void moveSel(int d) { if (shown.isEmpty()) return; sel = Math.max(0, Math.min(shown.size() - 1, sel + d)); ensureVisible(); invalidate(); }
     void moveGenre(int d) { genre = (genre + d + GENRES.length) % GENRES.length; refilter(null); }
     void openSel() { Game g = selected(); if (g != null && listener != null) listener.onOpen(g); }
-    void options() { if (listener != null) listener.onOptions(); }
 
-    float vx(float x) { return (x - ox) / sc; }
-    float vy(float y) { return (y - oy) / sc; }
+    float vx(float x) { return x / sx; }
+    float vy(float y) { return y / sy; }
 
-    int gameRowAt(float x, float y) {
-        if (x < 372 || x > 806) return -1;
-        for (int i = 0; i < 5; i++) {
-            float y0 = 190 + i * 122;
-            if (y >= y0 && y <= y0 + 112 && top + i < shown.size()) return top + i;
-        }
-        return -1;
-    }
-
-    // ----- botões do aparelho -----
+    // ----- botões do aparelho (único controle do menu) -----
     String hotspot(float x, float y) {
         if (x >= 135 && x <= 217 && y >= 285 && y <= 360) return "up";
         if (x >= 135 && x <= 217 && y >= 426 && y <= 500) return "down";
@@ -130,7 +107,35 @@ public class ShellView extends View {
         return "";
     }
 
+    void openMode(int m) {
+        mode = m; osel = 0; otop = 0;
+        if (m == 1) items = OPTS;
+        else if (m == 2) { items = GPICK; Game g = selected(); osel = g != null ? g.genre : 0; ensureO(); }
+    }
+    void ensureO() { if (osel < otop) otop = osel; if (osel > otop + 4) otop = osel - 4; otop = Math.max(0, Math.min(otop, Math.max(0, items.length - 5))); }
+
     void press(String h) {
+        if (mode != 0) {
+            switch (h) {
+                case "up": if (mode != 3) { osel = Math.max(0, osel - 1); ensureO(); } break;
+                case "down": if (mode != 3) { osel = Math.min(items.length - 1, osel + 1); ensureO(); } break;
+                case "a": case "start": case "opt": {
+                    if (mode == 1) {
+                        if (osel == 0) { mode = 0; if (listener != null) listener.onRescan(); }
+                        else if (osel == 1) { if (selected() != null) openMode(2); }
+                        else if (osel == 2) mode = 3;
+                        else mode = 0;
+                    } else if (mode == 2) {
+                        Game g = selected(); mode = 0;
+                        if (g != null && listener != null) listener.onSetGenre(g, osel);
+                    } else mode = 0;
+                    break;
+                }
+                case "b": case "select": if (mode == 2) openMode(1); else mode = 0; break;
+            }
+            invalidate();
+            return;
+        }
         switch (h) {
             case "up": moveSel(-1); break;
             case "down": moveSel(1); break;
@@ -138,21 +143,8 @@ public class ShellView extends View {
             case "right": case "r": moveGenre(1); break;
             case "a": openSel(); break;
             case "b": if (genre != 0) { genre = 0; refilter(null); } break;
-            case "start": case "opt": options(); break;
-            case "select": { Game g = selected(); if (g != null && listener != null) listener.onLongGame(g); break; }
-        }
-    }
-
-    void tap(float x, float y) {
-        String h = hotspot(x, y);
-        if (!h.isEmpty()) { press(h); return; }
-        int gi = gameRowAt(x, y);
-        if (gi >= 0) { if (gi == sel) openSel(); else { sel = gi; invalidate(); } return; }
-        if (x >= 857 && x <= 1269) {
-            for (int i = 0; i < GENRES.length; i++) {
-                float y0 = 258 + i * 62.5f;
-                if (y >= y0 && y <= y0 + 58) { if (genre != i) { genre = i; refilter(null); } return; }
-            }
+            case "start": case "opt": openMode(1); invalidate(); break;
+            case "select": if (selected() != null) { openMode(2); invalidate(); } break;
         }
     }
 
@@ -170,12 +162,30 @@ public class ShellView extends View {
         return false;
     }
 
+    boolean repeatable(String h) { return h.equals("up") || h.equals("down") || h.equals("left") || h.equals("right") || h.equals("l") || h.equals("r"); }
+
+    // só os botões do aparelho respondem ao toque; listas e gêneros não
     @Override public boolean onTouchEvent(MotionEvent e) {
-        if (e.getActionMasked() == MotionEvent.ACTION_DOWN) { pressed = hotspot(vx(e.getX()), vy(e.getY())); invalidate(); }
-        if (e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL) {
-            handler.postDelayed(new Runnable() { public void run() { pressed = ""; invalidate(); } }, 120);
+        int a = e.getActionMasked();
+        if (a == MotionEvent.ACTION_DOWN) {
+            final String h = hotspot(vx(e.getX()), vy(e.getY()));
+            pressed = h;
+            if (!h.isEmpty()) {
+                press(h);
+                if (repeatable(h)) {
+                    repeat = new Runnable() { public void run() { if (pressed.equals(h)) { press(h); handler.postDelayed(this, 110); } } };
+                    handler.postDelayed(repeat, 380);
+                }
+            }
+            invalidate();
+            return true;
         }
-        return gd.onTouchEvent(e);
+        if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
+            if (repeat != null) { handler.removeCallbacks(repeat); repeat = null; }
+            handler.postDelayed(new Runnable() { public void run() { pressed = ""; invalidate(); } }, 100);
+            return true;
+        }
+        return true;
     }
 
     Bitmap coverOf(Game g) {
@@ -234,21 +244,26 @@ public class ShellView extends View {
         return w;
     }
 
-    /** x = início (LEFT) ou centro (CENTER); y = linha de base. */
-    void px(String s, float x, float y, float size, int color, boolean center) {
+    void px(String s, float x, float y, float size, int color, boolean center) { px(s, x, y, size, color, center, false); }
+
+    /** x = início (LEFT) ou centro (CENTER); y = linha de base. Não distorce com a tela esticada. */
+    void px(String s, float x, float y, float size, int color, boolean center, boolean grad) {
         s = s.toUpperCase(Locale.ROOT);
         float w = pxWidth(s, size);
-        float cx = center ? x - w / 2 : x;
+        float cx = center ? -w / 2 : 0;
+        cv.save();
+        cv.translate(x, y);
+        cv.scale(kx, ky);
         p.setStyle(Paint.Style.FILL); p.setColor(color); p.setTextAlign(Paint.Align.LEFT);
         p.setTypeface(pixy); p.setTextSize(size);
-        float sw = Math.max(2f, size * 0.075f), m = size * 0.16f, gap = size * 0.07f, capTop = y - size * CAP;
+        if (grad) p.setShader(new LinearGradient(0, -size * CAP, 0, 0, 0xFFFFFFFF, 0xFFA97BFF, Shader.TileMode.CLAMP));
+        float sw = Math.max(2f, size * 0.075f), m = size * 0.16f, gap = size * 0.07f, capTop = -size * CAP;
         for (int i = 0; i < s.length(); i++) {
             char ch = s.charAt(i);
-            char b = baseOf(ch);
-            String bs = String.valueOf(b);
+            String bs = String.valueOf(baseOf(ch));
             float adv = p.measureText(bs);
             p.setStyle(Paint.Style.FILL);
-            cv.drawText(bs, cx, y, p);
+            cv.drawText(bs, cx, 0, p);
             int mk = markOf(ch);
             if (mk != 0) {
                 float mx = cx + adv * 0.46f, my = capTop - gap;
@@ -258,12 +273,14 @@ public class ShellView extends View {
                 else if (mk == 5) { q.moveTo(mx + m * 0.4f, my); q.lineTo(mx - m * 0.7f, my - m); }
                 else if (mk == 2) { q.moveTo(mx - m, my); q.lineTo(mx, my - m); q.lineTo(mx + m, my); }
                 else if (mk == 3) { q.moveTo(mx - m, my - m * 0.2f); q.lineTo(mx - m * 0.4f, my - m); q.lineTo(mx + m * 0.4f, my - m * 0.2f); q.lineTo(mx + m, my - m); }
-                else { q.moveTo(mx, y + gap * 0.5f); q.lineTo(mx, y + m * 0.9f); q.lineTo(mx - m * 0.8f, y + m * 1.4f); }
+                else { q.moveTo(mx, gap * 0.5f); q.lineTo(mx, m * 0.9f); q.lineTo(mx - m * 0.8f, m * 1.4f); }
                 cv.drawPath(q, p);
                 p.setStyle(Paint.Style.FILL);
             }
             cx += adv;
         }
+        p.setShader(null);
+        cv.restore();
     }
 
     float capOff(float size) { return size * CAP / 2f; }
@@ -291,6 +308,13 @@ public class ShellView extends View {
         return out;
     }
 
+    List<String> wrapPath(String t, int n) {
+        List<String> o = new ArrayList<>();
+        while (t.length() > n) { o.add(t.substring(0, n)); t = t.substring(n); }
+        o.add(t);
+        return o;
+    }
+
     void overlayRound(float l, float t, float rr, float b, float rad) {
         r.set(l, t, rr, b);
         p.setStyle(Paint.Style.FILL); p.setColor(0x77C9A6FF);
@@ -300,21 +324,16 @@ public class ShellView extends View {
     @Override protected void onDraw(Canvas c) {
         cv = c;
         c.drawColor(Color.BLACK);
-        sc = Math.min(getWidth() / W, getHeight() / H);
-        ox = (getWidth() - W * sc) / 2; oy = (getHeight() - H * sc) / 2;
-        c.save(); c.translate(ox, oy); c.scale(sc, sc);
+        sx = getWidth() / W; sy = getHeight() / H;
+        su = Math.min(sx, sy); kx = su / sx; ky = su / sy;
+        c.save(); c.scale(sx, sy);
         r.set(0, 0, W, H);
         c.drawBitmap(bg, null, r, bmpPaint);
 
         // títulos
         p.setShadowLayer(14, 0, 0, 0xFF7B2FFF);
-        p.setTypeface(pixy);
-        for (int k = 0; k < 2; k++) {
-            float tx = k == 0 ? 570 : 1112, size = 54, base = 143;
-            p.setShader(new LinearGradient(0, base - 30, 0, base, 0xFFFFFFFF, 0xFFA97BFF, Shader.TileMode.CLAMP));
-            px(k == 0 ? "JOGOS" : "GÊNEROS", tx, base, size, Color.WHITE, true);
-            p.setShader(null);
-        }
+        px("JOGOS", 570, 143, 54, Color.WHITE, true, true);
+        px("GÊNEROS", 1112, 143, 54, Color.WHITE, true, true);
         p.clearShadowLayer();
 
         // dica L / R
@@ -373,9 +392,37 @@ public class ShellView extends View {
             boolean s = i == genre;
             float y0 = 258 + i * 62.5f;
             c.drawBitmap(s ? genS : genN, 857 - 16, y0 - 16, bmpPaint);
-            c.drawBitmap(icons[i], 884, y0 + 29 - 26, bmpPaint);
+            c.save(); c.translate(914, y0 + 29); c.scale(kx, ky);
+            c.drawBitmap(icons[i], -30, -26, bmpPaint);
+            c.restore();
             float size = 30;
             px(GENRES[i], 968, y0 + 29 + capOff(size), size, Color.WHITE, false);
+        }
+
+        // menus desenhados dentro do aparelho (opções / gênero / pasta)
+        if (mode != 0) {
+            p.setStyle(Paint.Style.FILL); p.setColor(0xFF020105);
+            r.set(330, 184, 809, 777); c.drawRect(r, p);
+            if (mode == 3) {
+                px("PASTA DAS ROMS", 570, 260, 34, LAV, true);
+                List<String> ln = wrapPath(romsPath + "/roms", 26);
+                for (int i = 0; i < ln.size() && i < 6; i++) px(ln.get(i), 570, 340 + i * 52, 26, Color.WHITE, true);
+                px("A OU B VOLTA", 570, 730, 24, LAV, true);
+            } else {
+                Game cur = selected();
+                for (int i = 0; i < 5 && otop + i < items.length; i++) {
+                    boolean s = otop + i == osel;
+                    float y0 = 190 + i * 122;
+                    c.drawBitmap(s ? gameS : gameN, 372 - 16, y0 - 16, bmpPaint);
+                    String t = items[otop + i];
+                    if (mode == 2 && cur != null && cur.genre == otop + i) t += " (ATUAL)";
+                    px(t, 590, y0 + 56 + capOff(36), 36, Color.WHITE, true);
+                    if (s) {
+                        p.setStyle(Paint.Style.FILL); p.setColor(0xFFA070FF);
+                        Path tr = new Path(); tr.moveTo(332, y0 + 28); tr.lineTo(358, y0 + 56); tr.lineTo(332, y0 + 84); tr.close(); c.drawPath(tr, p);
+                    }
+                }
+            }
         }
 
         // START / SELECT (levemente inclinados como no aparelho)

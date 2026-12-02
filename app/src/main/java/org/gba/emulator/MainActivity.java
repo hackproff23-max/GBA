@@ -2,7 +2,6 @@ package org.gba.emulator;
 
 import android.Manifest;
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
@@ -13,6 +12,7 @@ import android.os.Environment;
 import android.provider.Settings;
 import android.view.KeyEvent;
 import android.view.View;
+import android.view.WindowManager;
 import android.widget.Toast;
 import java.io.File;
 import java.util.ArrayList;
@@ -30,6 +30,8 @@ public class MainActivity extends Activity implements ShellView.Listener {
         prefs = getSharedPreferences("gba", MODE_PRIVATE);
         shell = new ShellView(this);
         shell.setListener(this);
+        if (Build.VERSION.SDK_INT >= 28)
+            getWindow().getAttributes().layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         setContentView(shell);
         hideBars();
     }
@@ -71,6 +73,7 @@ public class MainActivity extends Activity implements ShellView.Listener {
         File base = baseDir();
         for (String s : new String[]{"roms", "saves", "states", "covers"}) new File(base, s).mkdirs();
         shell.setCoversDir(new File(base, "covers"));
+        shell.setRomsPath(base.getAbsolutePath());
         List<File> files = new ArrayList<>();
         walk(new File(base, "roms"), files, 0);
         Collections.sort(files, new Comparator<File>() { public int compare(File a, File b) { return a.getName().compareToIgnoreCase(b.getName()); } });
@@ -107,31 +110,12 @@ public class MainActivity extends Activity implements ShellView.Listener {
         startActivity(i);
     }
 
-    @Override public void onLongGame(final ShellView.Game g) { pickGenre(g); }
+    @Override public void onRescan() { scan(); }
 
-    void pickGenre(final ShellView.Game g) {
-        if (g == null) return;
-        final String[] items = new String[ShellView.GENRES.length];
-        items[0] = "Sem gênero";
-        for (int i = 1; i < items.length; i++) items[i] = ShellView.GENRES[i];
-        new AlertDialog.Builder(this).setTitle("Gênero: " + g.title).setItems(items, new android.content.DialogInterface.OnClickListener() {
-            public void onClick(android.content.DialogInterface d, int w) {
-                g.genre = w;
-                prefs.edit().putInt("g_" + g.file.getName(), w).apply();
-                shell.refilter(g);
-            }
-        }).show();
-    }
-
-    @Override public void onOptions() {
-        final String[] items = {"Atualizar lista", "Definir gênero do jogo selecionado", "Pasta dos jogos"};
-        new AlertDialog.Builder(this).setTitle("Opções").setItems(items, new android.content.DialogInterface.OnClickListener() {
-            public void onClick(android.content.DialogInterface d, int w) {
-                if (w == 0) scan();
-                else if (w == 1) pickGenre(shell.selected());
-                else Toast.makeText(MainActivity.this, baseDir().getAbsolutePath() + "/roms", Toast.LENGTH_LONG).show();
-            }
-        }).show();
+    @Override public void onSetGenre(ShellView.Game g, int genre) {
+        g.genre = genre;
+        prefs.edit().putInt("g_" + g.file.getName(), genre).apply();
+        shell.refilter(g);
     }
 
     @Override public boolean onKeyDown(int k, KeyEvent e) {
