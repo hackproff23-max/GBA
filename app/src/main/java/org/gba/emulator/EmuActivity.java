@@ -25,12 +25,17 @@ public class EmuActivity extends Activity implements SurfaceHolder.Callback {
     // ids libretro
     static final int B = 0, SELECT = 2, START = 3, UP = 4, DOWN = 5, LEFT = 6, RIGHT = 7, A = 8, L = 10, R = 11;
 
+    // inclinação da imagem: 0 desligada, 1 leve, 2 média (quanto o topo encolhe de cada lado)
+    static final String[] TILT_NAMES = {"Desligada", "Leve", "Média"};
+    static final float[] TILT_INSET = {0f, 0.06f, 0.12f};
+
     SurfaceView sv;
     SurfaceHolder holder;
     String romPath, name;
     File base;
     volatile boolean running, paused, resumed, surf, loaded;
     volatile int touchMask, keyMask;
+    volatile int tilt = 1;
     Thread th;
     Bitmap bmp;
     AudioTrack at;
@@ -39,6 +44,8 @@ public class EmuActivity extends Activity implements SurfaceHolder.Callback {
     final Paint fp = new Paint(Paint.FILTER_BITMAP_FLAG);
     final Matrix m = new Matrix();
     final RectF screen = new RectF();
+    final float[] srcPts = {0, 0, 240, 0, 240, 160, 0, 160};
+    final float[] dstPts = new float[8];
     Typeface pixy;
 
     @Override protected void onCreate(Bundle b) {
@@ -47,6 +54,7 @@ public class EmuActivity extends Activity implements SurfaceHolder.Callback {
         if (Build.VERSION.SDK_INT >= 28)
             getWindow().getAttributes().layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         pixy = Typeface.createFromAsset(getAssets(), "pixy.ttf");
+        tilt = Math.max(0, Math.min(2, getSharedPreferences("gba", MODE_PRIVATE).getInt("tilt", 1)));
         romPath = getIntent().getStringExtra("rom");
         File rf = new File(romPath);
         String n = rf.getName();
@@ -164,9 +172,15 @@ public class EmuActivity extends Activity implements SurfaceHolder.Callback {
         if (c == null) return;
         try {
             c.drawColor(Color.BLACK);
+            // a imagem vem de cabeça para baixo: linha 0 do bitmap = base da tela.
+            // inclinação = topo mais estreito que a base (perspectiva)
+            float inset = screen.width() * TILT_INSET[tilt];
+            dstPts[0] = screen.left;          dstPts[1] = screen.bottom;  // (0,0)     -> base esquerda
+            dstPts[2] = screen.right;         dstPts[3] = screen.bottom;  // (240,0)   -> base direita
+            dstPts[4] = screen.right - inset; dstPts[5] = screen.top;     // (240,160) -> topo direito
+            dstPts[6] = screen.left + inset;  dstPts[7] = screen.top;     // (0,160)   -> topo esquerdo
             m.reset();
-            m.setScale(screen.width() / 240f, -screen.height() / 160f);
-            m.postTranslate(screen.left, screen.bottom);
+            m.setPolyToPoly(srcPts, 0, dstPts, 0, 4);
             c.drawBitmap(bmp, m, fp);
             drawControls(c);
         } finally { holder.unlockCanvasAndPost(c); }
@@ -252,13 +266,18 @@ public class EmuActivity extends Activity implements SurfaceHolder.Callback {
     // ---------- menu ----------
     void showMenu() {
         paused = true;
-        final String[] items = {"Continuar", "Salvar estado", "Carregar estado", "Reiniciar", "Sair"};
+        final String[] items = {"Continuar", "Salvar estado", "Carregar estado", "Reiniciar", "Inclinação: " + TILT_NAMES[tilt], "Sair"};
         new AlertDialog.Builder(this).setTitle("GBA").setItems(items, new DialogInterface.OnClickListener() {
             public void onClick(DialogInterface d, int w) {
                 if (w == 1) Toast.makeText(EmuActivity.this, Native.saveState(state()) ? "Estado salvo" : "Falha ao salvar", Toast.LENGTH_SHORT).show();
                 else if (w == 2) Toast.makeText(EmuActivity.this, Native.loadState(state()) ? "Estado carregado" : "Sem estado salvo", Toast.LENGTH_SHORT).show();
                 else if (w == 3) Native.reset();
-                else if (w == 4) { paused = false; finish(); return; }
+                else if (w == 4) {
+                    tilt = (tilt + 1) % TILT_NAMES.length;
+                    getSharedPreferences("gba", MODE_PRIVATE).edit().putInt("tilt", tilt).apply();
+                    Toast.makeText(EmuActivity.this, "Inclinação: " + TILT_NAMES[tilt], Toast.LENGTH_SHORT).show();
+                }
+                else if (w == 5) { paused = false; finish(); return; }
                 paused = false; hideBars();
             }
         }).setOnCancelListener(new DialogInterface.OnCancelListener() {
